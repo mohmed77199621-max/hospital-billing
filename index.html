@@ -681,6 +681,8 @@ function authEmailFor(seed){
 }
 // مزامنة بين التابات: لو المستخدم فاتح أكتر من تاب لنفس الموقع على نفس المتصفح والجهاز،
 // التابات هتشارك نفس الكاش المحلي وتتجنب تكرار نفس القراءات/المتابعات اللحظية لكل تاب لوحده
+// شبكات المستشفيات أحياناً بتبطّأ الاتصال؛ ده بيخلي Firebase يغيّر طريقة الاتصال تلقائياً لو لقى مشكلة
+try{ db.settings({experimentalAutoDetectLongPolling:true, merge:true}); }catch(e){ console.warn('settings:', e); }
 db.enablePersistence({synchronizeTabs:true}).catch(e=>{
   console.warn('Firestore persistence not enabled:', e.code); // لو المتصفح مش بيدعمها، التطبيق هيشتغل عادي بس من غير التوفير ده
 });
@@ -735,7 +737,7 @@ let depts = [
 let billItems = [], patients = [], editId = null, selItem = null;
 let _bloodSetOff = false;   // true = المستخدم حذف «جهاز نقل دم» عمداً فلا يُضاف تلقائياً مرة أخرى
 let _ptSearchTimer=null, _searchActive=false, _searchIds=null, _searchAddedIds=[], _searchSeq=0;
-const SEARCH_LIMIT=50;
+const SEARCH_LIMIT=25;
 let lastDoc = null, allLoaded = false, loadingMore = false;
 const PAGE_SIZE = 150;   // كان 2000 — كل مريض يتحمّل = قراءة واحدة من حصة Firebase اليومية
 
@@ -2144,6 +2146,46 @@ async function printCurrentInvoice(pt){
     justify-content:space-between;
     align-items:center;
   }
+  /* جداول الأصناف تنقسم بين الصفحات بدل ما تسيب فراغات كبيرة، وعناوين الأعمدة تتكرر */
+  .inv-cat-group,.inv-fixed-group{break-inside:auto!important;page-break-inside:auto!important}
+  .inv-items thead{display:table-header-group}
+  #fit-info{color:#fff;font-size:.8rem;font-weight:700;align-self:center;opacity:.9}
+  /* مستويات تصغير تلقائي لتبقى الفاتورة في ورقة أو ورقتين */
+  body.d1 .inv-wrap{font-size:8.4pt;line-height:1.35}
+  body.d1 .inv-hdr{margin-bottom:5px;padding-bottom:3px}
+  body.d1 .inv-meta td{padding:3px 6px;font-size:8.2pt}
+  body.d1 .inv-sec{padding:3px 6px;font-size:8.4pt;margin-top:5px}
+  body.d1 .inv-items th{padding:2px 4px;font-size:7.8pt}
+  body.d1 .inv-items td{padding:1.5px 4px!important;font-size:7.8pt}
+  body.d1 .inv-items{margin-bottom:3px!important}
+  body.d1 .inv-sigs{margin-top:8px;gap:10px}
+  body.d1 .inv-cat-group .inv-sigs{margin:3px 0 4px auto!important}
+  body.d1 .inv-cat-group .inv-sig br{display:none}
+  body.d1 .inv-totals td{padding:4px 8px}
+  body.d2 .inv-wrap{font-size:7.4pt;line-height:1.25}
+  body.d2 .inv-hdr{margin-bottom:3px;padding-bottom:2px}
+  body.d2 .inv-meta td{padding:2px 5px;font-size:7.6pt}
+  body.d2 .inv-sec{padding:2px 5px;font-size:7.8pt;margin-top:4px}
+  body.d2 .inv-items th{padding:1px 3px;font-size:7.2pt}
+  body.d2 .inv-items td{padding:1px 3px!important;font-size:7.2pt}
+  body.d2 .inv-items{margin-bottom:2px!important}
+  body.d2 .inv-sigs{margin-top:6px;gap:8px}
+  body.d2 .inv-cat-group .inv-sigs{margin:2px 0 3px auto!important}
+  body.d2 .inv-cat-group .inv-sig br{display:none}
+  body.d2 .inv-totals td{padding:3px 6px;font-size:8pt}
+  body.d2 .inv-grand{font-size:10pt!important;padding:4px 8px!important}
+  body.d3 .inv-wrap{font-size:6.6pt;line-height:1.15}
+  body.d3 .inv-hdr{margin-bottom:2px;padding-bottom:1px}
+  body.d3 .inv-meta td{padding:1px 4px;font-size:6.8pt}
+  body.d3 .inv-sec{padding:1px 4px;font-size:7pt;margin-top:3px}
+  body.d3 .inv-items th{padding:1px 2px;font-size:6.6pt}
+  body.d3 .inv-items td{padding:.5px 2px!important;font-size:6.6pt}
+  body.d3 .inv-items{margin-bottom:1px!important}
+  body.d3 .inv-sigs{margin-top:4px;gap:6px}
+  body.d3 .inv-cat-group .inv-sigs{margin:1px 0 2px auto!important}
+  body.d3 .inv-cat-group .inv-sig br{display:none}
+  body.d3 .inv-totals td{padding:2px 5px;font-size:7.2pt}
+  body.d3 .inv-grand{font-size:9pt!important;padding:3px 6px!important}
 </style>
 </head>
 <body>
@@ -2164,6 +2206,38 @@ async function printCurrentInvoice(pt){
   </div>
 </div>
 <script>
+/* ضبط تلقائي: الفاتورة تتصغّر بالقدر اللازم فقط عشان تبقى في ورقة واحدة أو ورقتين على الأكثر */
+(function(){
+  var PX_MM = 96/25.4;
+  var PAGE_MM = 259;            // المساحة المفيدة في الورقة بعد الهوامش وشريط التذييل
+  function hMM(){
+    var w = document.querySelector('#doc-body .inv-wrap');
+    return w ? w.getBoundingClientRect().height / PX_MM : 0;
+  }
+  function setLevel(n){ document.body.className = n ? ('d'+n) : ''; }
+  function fit(){
+    var chosen = -1, h = 0, i;
+    // أولاً: ورقة واحدة بدون تصغير مبالغ فيه (حتى المستوى 1)
+    for(i=0;i<=1;i++){ setLevel(i); h=hMM(); if(h <= PAGE_MM-4){ chosen=i; break; } }
+    // ثانياً: ورقتين بأقل تصغير ممكن
+    if(chosen<0){
+      for(i=0;i<=3;i++){ setLevel(i); h=hMM(); if(h <= 2*PAGE_MM-14){ chosen=i; break; } }
+    }
+    if(chosen<0){ chosen=3; setLevel(3); h=hMM(); }
+    var pages = Math.max(1, Math.ceil(h/PAGE_MM));
+    var tb = document.getElementById('print-toolbar');
+    var info = document.getElementById('fit-info');
+    if(!info && tb){ info=document.createElement('span'); info.id='fit-info'; tb.appendChild(info); }
+    if(info){
+      info.textContent = pages<=2 ? ('الفاتورة: '+(pages===1?'ورقة واحدة':'ورقتان')) : ('⚠ الفاتورة كبيرة جداً (حوالي '+pages+' ورقات) حتى بعد التصغير');
+    }
+  }
+  function run(){ try{ fit(); }catch(e){ console.error(e); } }
+  if(document.fonts && document.fonts.ready){ document.fonts.ready.then(run); }
+  window.addEventListener('load', run);
+  window.addEventListener('beforeprint', run);
+  run();
+})();
 // يسجَّل أن الفاتورة "تمت طباعتها" فقط عند الضغط الفعلي على زر الطباعة في هذه الشاشة
 function doPrint(){
   try{
@@ -2508,6 +2582,25 @@ function clearForm(){
 }
 
 function _toEnDigits(t){ return String(t).replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)); }
+/* توحيد الحروف العربية للبحث المحلي: أ إ آ ← ا ، ة ← ه ، ى ← ي ، وإزالة التشكيل */
+function _normAr(t){
+  return String(t||'').toLowerCase()
+    .replace(/[\u064B-\u0652\u0640]/g,'')
+    .replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي')
+    .replace(/\s+/g,' ').trim();
+}
+/* بحث فوري في المرضى المحمّلين على الجهاز: الاسم (أي جزء منه) أو رقم التذكرة */
+function _localMatchIds(q){
+  const nq=_normAr(q), ids=new Set();
+  if(!nq) return ids;
+  const words=nq.split(' ');
+  patients.forEach(p=>{
+    if(!_ptVisible(p)) return;
+    const n=_normAr(p.name), t=_toEnDigits(String(p.ticket||''));
+    if(t.includes(nq) || words.every(w=>n.includes(w))) ids.add(p.firestoreId);
+  });
+  return ids;
+}
 function _clearPtSearch(){
   _searchActive=false; _searchIds=null; _searchSeq++;
   // إزالة المرضى الذين أُضيفوا للقائمة بسبب البحث فقط (القائمة الأصلية المحمّلة تبقى كما هي)
@@ -2520,11 +2613,25 @@ function onPtSearchInput(){
   const q=_toEnDigits((Vv('pt-search')||'').trim());
   if(!q){ _clearPtSearch(); return; }
   _searchActive=true; _searchSeq++; _searchIds=null;
-  $('pt-count').innerText='بحث في قاعدة البيانات';
-  $('patients-list').innerHTML=`<div style="text-align:center;padding:24px;color:var(--tm);font-size:.82rem">${q.length<2?'اكتب حرفين على الأقل للبحث في قاعدة البيانات':'⏳ جاري البحث في قاعدة البيانات...'}</div>`;
   updateLoadMoreBtn('done');
-  if(q.length<2) return;
-  _ptSearchTimer=setTimeout(()=>runPtSearch(q), 300);   // بعد وقفة بسيطة عن الكتابة
+  if(q.length<2){
+    $('pt-count').innerText='بحث في قاعدة البيانات';
+    $('patients-list').innerHTML="<div style='text-align:center;padding:24px;color:var(--tm);font-size:.82rem'>اكتب حرفين على الأقل للبحث في قاعدة البيانات</div>";
+    return;
+  }
+  // نتائج فورية من المرضى المحمّلين على الجهاز، وبعدها تكمل نتائج قاعدة البيانات
+  const loc=_localMatchIds(q);
+  if(loc.size){
+    _searchIds=loc; renderPatients();
+    const n=document.createElement('div');
+    n.style.cssText='text-align:center;padding:8px;color:var(--tm);font-size:.74rem';
+    n.textContent='⏳ جاري إكمال البحث في باقي قاعدة البيانات...';
+    $('patients-list').appendChild(n);
+  } else {
+    $('pt-count').innerText='بحث في قاعدة البيانات';
+    $('patients-list').innerHTML="<div style='text-align:center;padding:24px;color:var(--tm);font-size:.82rem'>⏳ جاري البحث في قاعدة البيانات...</div>";
+  }
+  _ptSearchTimer=setTimeout(()=>runPtSearch(q), 200);
 }
 function ptSearchNow(){
   clearTimeout(_ptSearchTimer);
@@ -2555,9 +2662,10 @@ async function runPtSearch(q){
   const seq=++_searchSeq;
   const t0=performance.now();
   const el=$('patients-list');
-  el.innerHTML=`<div style="text-align:center;padding:24px;color:var(--tm);font-size:.82rem">⏳ جاري البحث في قاعدة البيانات...</div>`;
+  const localIds=_localMatchIds(q);
+  if(!localIds.size) el.innerHTML="<div style='text-align:center;padding:24px;color:var(--tm);font-size:.82rem'>⏳ جاري البحث في قاعدة البيانات...</div>";
   const apply=(docs)=>{
-    const ids=new Set();
+    const ids=new Set(localIds);
     docs.forEach((d,id)=>{
       const data={...d.data(), firestoreId:id};
       const idx=patients.findIndex(p=>p.firestoreId===id);
