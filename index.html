@@ -2036,7 +2036,7 @@ function buildInvoice(pt, invoiceNo){
     <table>
       <tr><td class="tl" style="width:75%">إجمالي الخدمات والإقامة الثابتة</td><td style="text-align:center;font-weight:800">${fmt(feesSum)} ج.م</td></tr>
       <tr><td class="tl">إجمالي الأدوية والمستلزمات والفحوصات</td><td style="text-align:center;font-weight:800">${fmt(itemsSum)} ج.م</td></tr>
-      <tr><td class="inv-grand" style="padding:8px 10px">▌ الإجمالي الكلي المطلوب</td><td class="inv-grand" style="text-align:center;padding:8px 10px">${grand.toLocaleString('ar-EG',{minimumFractionDigits:2})} ج.م</td></tr>    </table>
+      <tr><td class="inv-grand" style="padding:8px 10px">▌ الإجمالي الكلي المطلوب</td><td class="inv-grand" style="text-align:center;padding:8px 10px">${grand.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})} ج.م</td></tr>    </table>
   </div>
   ${decHtml}
   ${notes?`<div style="margin-top:7px;padding:6px 10px;border:1.5px solid #000;font-size:9pt"><span style="font-weight:900">ملاحظات: </span>${notes}</div>`:''}
@@ -2107,15 +2107,18 @@ async function printCurrentInvoice(pt){
     html,body{background:#fff!important}
     body{padding:0!important;margin:0!important}
     #doc-shell{width:auto!important;min-height:auto!important;box-shadow:none!important;margin:0!important}
-    #doc-body{padding:0 0 12mm 0!important}
+    #doc-body{padding:0!important}
     #print-toolbar{display:none!important}
     .inv-fixed-group,
     .inv-cat-group,
     .inv-summary-block{break-inside:avoid;page-break-inside:avoid}
-    .print-footer{position:fixed;left:0;right:0;bottom:0;padding:3mm 10mm 0 10mm;background:#fff}
+    .print-footer{padding:3mm 0 0 0;background:#fff}
+    #print-frame tfoot{display:table-footer-group}
     .page-now::after{content: counter(page)}
     .page-total::after{content: counter(pages)}
   }
+  #print-frame{width:100%;border-collapse:collapse;border:0}
+  #print-frame>tbody>tr>td,#print-frame>tfoot>tr>td{padding:0;border:0;vertical-align:top}
   #print-toolbar{position:fixed;top:0;left:0;right:0;background:#0f2d5e;padding:8px 16px;display:flex;gap:10px;justify-content:center;z-index:999;box-shadow:0 2px 8px rgba(0,0,0,.3)}
   .tb-btn{border:none;border-radius:7px;font-family:'Noto Kufi Arabic',sans-serif;font-weight:700;cursor:pointer;padding:7px 18px;font-size:.85rem}
   .tb-print{background:#c8973a;color:#fff}
@@ -2196,12 +2199,16 @@ async function printCurrentInvoice(pt){
 <div style="margin-top:45px">
   <div id="doc-shell">
     <div id="doc-body">
-      ${html}
-      <div class="print-footer">
-        <span>مستشفى سوهاج العام</span>
-        <span>فاتورة مريض: ${patientName}</span>
-        <span>تاريخ الطباعة: ${new Date().toLocaleDateString('ar-EG')}</span>
-      </div>
+      <table id="print-frame">
+        <tbody><tr><td>${html}</td></tr></tbody>
+        <tfoot><tr><td>
+          <div class="print-footer">
+            <span>مستشفى سوهاج العام</span>
+            <span>فاتورة مريض: ${patientName}</span>
+            <span>تاريخ الطباعة: ${new Date().toLocaleDateString('ar-EG')}</span>
+          </div>
+        </td></tr></tfoot>
+      </table>
     </div>
   </div>
 </div>
@@ -2209,7 +2216,7 @@ async function printCurrentInvoice(pt){
 /* ضبط تلقائي: الفاتورة تتصغّر بالقدر اللازم فقط عشان تبقى في ورقة واحدة أو ورقتين على الأكثر */
 (function(){
   var PX_MM = 96/25.4;
-  var PAGE_MM = 259;            // المساحة المفيدة في الورقة بعد الهوامش وشريط التذييل
+  var PAGE_MM = 250;            // المساحة المفيدة في الورقة بعد الهوامش وشريط التذييل
   function hMM(){
     var w = document.querySelector('#doc-body .inv-wrap');
     return w ? w.getBoundingClientRect().height / PX_MM : 0;
