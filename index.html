@@ -3487,6 +3487,137 @@ window.addEventListener('beforeprint',fitCostTable);
   w.document.close();
 }
 
+/* ========== بيان التأمين الصحي الإجمالي (قسم × فئة تأمين) ========== */
+async function printInsuranceStatement(){
+  const monthVal = Vv('pc-month');
+  if(!monthVal){ alert('⚠️ يرجى اختيار الشهر'); return; }
+  const [yy,mm] = monthVal.split('-').map(Number);
+
+  let monthDocs = [];
+  try{
+    setStatus('wait');
+    monthDocs = await _fetchMonthPatients(yy,mm,true);
+    setStatus('ok');
+  }catch(err){
+    console.error('جلب مرضى الشهر:', err);
+    setStatus('err');
+    alert('⚠️ تعذّر جلب بيانات الشهر من قاعدة البيانات. تحقق من الاتصال وأعد المحاولة.');
+    return;
+  }
+
+  const ym = pt=>{ const r=_exitYM(pt); return r && r[0]===yy && r[1]===mm; };
+  const ins = monthDocs.filter(pt=> pt.stype==='تأمين صحي' && ym(pt));
+  if(!ins.length){ alert('لا توجد حالات تأمين صحي في هذا الشهر'); return; }
+
+  const CATS = ['منتفعين','طلبة','أطفال'];
+  const noCat = ins.filter(pt=>!CATS.includes(pt.taminType)).length;
+
+  // إجمالي المطالبة لمجموعة مرضى — نفس معادلة فاتورة المطالبة بالضبط
+  const claimOf = list=>{
+    if(!list.length) return 0;
+    const r = buildCostSummaryRows(list);
+    const t1 = r.invoiceTotal + r.drugsTotal*0.07 + r.suppliesTotal*0.07;
+    const t2 = t1 - (r.drugsTotal + r.suppliesTotal + r.screwsTotal);
+    return t1 - t2*0.10;
+  };
+
+  // الأقسام: بترتيب قائمة الأقسام المعتمدة، ثم أي قسم آخر ظهر في البيانات
+  const present = new Set(ins.map(pt=>pt.dept||'—'));
+  const deptOrder = depts.filter(d=>present.has(d)).concat([...present].filter(d=>!depts.includes(d)));
+
+  const sums = {}; CATS.forEach(c=>sums[c]={n:0,v:0});
+  const bodyRows = deptOrder.map((d,i)=>{
+    const cells = CATS.map(c=>{
+      const g = ins.filter(pt=>(pt.dept||'—')===d && pt.taminType===c);
+      const v = claimOf(g);
+      sums[c].n += g.length; sums[c].v += v;
+      return g.length ? `<td>${g.length}</td><td>${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
+    }).join('');
+    return `<tr><td>${i+1}</td><td class="dn">${d}</td>${cells}</tr>`;
+  }).join('');
+
+  const totCells = CATS.map(c=>`<td>${sums[c].n}</td><td>${fmt(sums[c].v)}</td>`).join('');
+  const grandN = CATS.reduce((a,c)=>a+sums[c].n,0);
+  const grandV = CATS.reduce((a,c)=>a+sums[c].v,0);
+
+  const MONTHS_AR=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
+  const monthLabel = MONTHS_AR[mm-1]+' '+yy;
+  const dataEntryName = currentUser ? currentUser.name : '';
+
+  const html = `
+  <div class="inv-hdr">
+    <div style="font-size:9pt;font-weight:900">جمهورية مصر العربية — وزارة الصحة والسكان</div>
+    <div style="font-size:13pt;font-weight:900;margin:2px 0">مستشفى سوهاج العام</div>
+    <div style="font-size:11pt;font-weight:900">بيان بالتأمين الصحي عن شهر ${monthLabel}</div>
+  </div>
+  <table class="st-table">
+    <thead>
+      <tr><th rowspan="3" style="width:6%">م</th><th rowspan="3" style="width:22%">اسم القسم</th><th colspan="6">فئة التأمين</th></tr>
+      <tr><th colspan="2">منتفعين</th><th colspan="2">طلبة</th><th colspan="2">أطفال</th></tr>
+      <tr><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th></tr>
+    </thead>
+    <tbody>
+      ${bodyRows}
+      <tr class="st-tot"><td colspan="2">الإجمالي</td>${totCells}</tr>
+      <tr class="st-grand"><td colspan="2">إجمالي كل الفئات</td><td colspan="2">${grandN} حالة</td><td colspan="4">${fmt(grandV)} ج.م</td></tr>
+    </tbody>
+  </table>
+  ${noCat?`<div style="font-size:8pt;color:#b00020;margin-top:6px">ملحوظة: يوجد ${noCat} حالة تأمين صحي بدون فئة تأمين محددة، لم تُحتسب في الجدول.</div>`:''}
+  <div class="inv-sigs">
+    <div class="inv-sig">مدخل البيانات<br><br><span style="font-size:8pt;font-weight:400">الاسم: ${dataEntryName||'.....................'}</span></div>
+    <div class="inv-sig">المسؤول المالي<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
+    <div class="inv-sig">يعتمد<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
+  </div>
+  <div style="text-align:center;font-size:8pt;color:#555;margin-top:10px;border-top:1px solid #999;padding-top:5px">مستشفى سوهاج العام — تاريخ الطباعة: ${new Date().toLocaleDateString('ar-EG')}</div>`;
+
+  const w=window.open('','_blank','width=1000,height=800');
+  if(!w){alert('يرجى السماح بالنوافذ المنبثقة في المتصفح');return;}
+  w.document.write(`<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>بيان التأمين الصحي ${monthLabel}</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;700;900&display=swap" rel="stylesheet">
+<style>
+  @page{size:A4 portrait;margin:10mm 8mm 12mm 8mm}
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{background:#fff;font-family:'Noto Kufi Arabic',sans-serif;color:#000}
+  body{background:#e0e0e0;padding:12px}
+  #doc-shell{width:210mm;min-height:297mm;margin:0 auto;background:#fff;box-shadow:0 4px 20px rgba(0,0,0,.18)}
+  #doc-body{padding:10mm 8mm;background:#fff}
+  @media print{
+    body{background:#fff!important;padding:0!important}
+    #doc-shell{width:auto!important;min-height:auto!important;box-shadow:none!important}
+    #doc-body{padding:0!important}
+    #print-toolbar{display:none!important}
+    .st-table tr{page-break-inside:avoid}
+    .inv-sigs{page-break-inside:avoid}
+  }
+  #print-toolbar{position:fixed;top:0;left:0;right:0;background:#0f2d5e;padding:8px 16px;display:flex;gap:10px;justify-content:center;z-index:999}
+  .tb-btn{border:none;border-radius:7px;font-family:'Noto Kufi Arabic',sans-serif;font-weight:700;cursor:pointer;padding:7px 18px;font-size:.85rem}
+  .tb-print{background:#c8973a;color:#fff}
+  .tb-close{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3)}
+  .inv-hdr{text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px}
+  .st-table{width:100%;border-collapse:collapse;direction:rtl;font-size:9pt}
+  .st-table th,.st-table td{border:1px solid #000;padding:5px 4px;text-align:center;background:#fff;line-height:1.3}
+  .st-table th{font-weight:900;background:#f5f5f5}
+  .st-table td.dn{text-align:right;font-weight:700;padding-right:8px}
+  .st-tot td{font-weight:900;background:#f5f5f5}
+  .st-grand td{font-weight:900;background:#eef2f8;font-size:10pt}
+  .inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:22px}
+  .inv-sig{text-align:center;border-top:1.5px solid #000;padding-top:6px;font-size:8.6pt;font-weight:900}
+</style>
+</head>
+<body>
+<div id="print-toolbar">
+  <button class="tb-btn tb-print" onclick="window.print()">🖨 طباعة</button>
+  <button class="tb-btn tb-close" onclick="window.close()">✕ إغلاق</button>
+</div>
+<div style="margin-top:45px"><div id="doc-shell"><div id="doc-body">${html}</div></div></div>
+</body></html>`);
+  w.document.close();
+}
+
 /* ========== الفحوصات (للمدير فقط) ========== */
 const CHK_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 function chkLabel(m,y){ return (CHK_MONTHS[(m||1)-1]||'')+(y?(' '+y):''); }
@@ -4893,10 +5024,11 @@ window.onload = init;
       </div>
     </div>
     <div style="font-size:.78rem;color:var(--tm);margin-bottom:16px;background:#f0f4ff;padding:8px 12px;border-radius:8px">
-      💡 اختر الشهر إلزامياً. اترك كل الأقسام غير محددة ليشمل التقرير كل الأقسام، أو اختر قسماً واحداً أو أكثر. عند اختيار أكثر من قسم يظهر عمود "القسم" أمام كل مريض.
+      💡 اختر الشهر إلزامياً. اترك كل الأقسام غير محددة ليشمل التقرير كل الأقسام، أو اختر قسماً واحداً أو أكثر. عند اختيار أكثر من قسم يظهر عمود "القسم" أمام كل مريض.<br>📊 زر «بيان التأمين الصحي» يطبع بياناً إجمالياً لكل الأقسام وفئات التأمين (منتفعين / طلبة / أطفال) للشهر المختار، ولا يتأثر باختيار القسم أو النوع.
     </div>
     <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
       <button onclick="closePrintCostModal()" class="btn btn-o">إلغاء</button>
+      <button onclick="printInsuranceStatement()" class="btn btn-a" title="بيان إجمالي بالتأمين الصحي لكل قسم وفئة (للشهر المختار)">📊 بيان التأمين الصحي</button>
       <button onclick="printCostSummary()" class="btn btn-p">🖨 معاينة وطباعة</button>
     </div>
   </div>
