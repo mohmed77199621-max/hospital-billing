@@ -327,6 +327,7 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
           <div><label class="lbl">تاريخ الدخول</label><input type="date" id="p_entry" class="inp" dir="ltr" onchange="markFormDirty()" style="font-size:.79rem;padding-left:8px;box-sizing:border-box;width:100%;text-align:left"></div>
           <div><label class="lbl">تاريخ الخروج</label><input type="date" id="p_exit" class="inp" dir="ltr" onchange="markFormDirty()" style="font-size:.79rem;padding-left:8px;box-sizing:border-box;width:100%;text-align:left"></div>
         </div>
+        <div id="stay_hint" style="display:none;color:#d32f2f;font-size:.68rem;font-weight:700;text-align:center;margin:8px 0 -4px"></div>
         <div class="days-badge">
           <span style="font-size:.72rem;font-weight:700;color:var(--tm)">عدد أيام الإقامة</span>
           <input type="number" id="stay_days" value="0" min="0" step="0.5" oninput="applyEconRates();if(Vv('p_obs'))fillObsFees();if(applyAutoLinkedItems('days'))renderBill();calcTotal()" style="font-size:1.4rem;font-weight:900;color:var(--p);width:80px;border:1.5px solid var(--b);border-radius:8px;text-align:center;background:#f0f4ff;padding:4px 8px;font-family:'Noto Kufi Arabic',sans-serif">
@@ -2440,7 +2441,7 @@ function editPatient(fid){
     $('obs-wrap').style.display='';
     if(pt.obs) $('p_obs').value=pt.obs;
   }
-  $('p_entry').value=pt.entryRaw||''; $('p_exit').value=pt.exitRaw||''; $('stay_days').value=pt.days||0; calcTotal();
+  $('p_entry').value=pt.entryRaw||''; $('p_exit').value=pt.exitRaw||''; $('stay_days').value=pt.days||0; calcTotal(); updateStayHint();
   const fm={fStay:'f_stay',fMed:'f_med',fNur:'f_nur',fDoc:'f_doc',fAnes:'f_anes',fOr:'f_or',fEcg:'f_ecg',fPhysio:'f_physio',fOxy:'f_oxy'};
   Object.entries(fm).forEach(([k,id])=>$(id).value=pt[k]||0);
   _bloodSetOff = !!pt.bloodSetOff;
@@ -2469,6 +2470,20 @@ async function deletePatient(fid){
 // تتبع إذا كان هناك تعديلات غير محفوظة في الفاتورة
 let _formDirty = false;
 function markFormDirty(){ _formDirty = true; }
+
+// تنبيه أحمر صغير فوق «عدد أيام الإقامة»: (الخروج − الدخول) + 1 يوم — للاسترشاد فقط ولا يغيّر الحقل
+function updateStayHint(){
+  const el = document.getElementById('stay_hint'); if(!el) return;
+  const a = Vv('p_entry'), b = Vv('p_exit');
+  if(!a || !b){ el.style.display='none'; return; }
+  const pa = a.split('-').map(Number), pb = b.split('-').map(Number);
+  const diff = Math.round((Date.UTC(pb[0],pb[1]-1,pb[2]) - Date.UTC(pa[0],pa[1]-1,pa[2])) / 86400000);
+  el.style.display = '';
+  if(diff < 0){ el.textContent = '⚠ تاريخ الخروج قبل تاريخ الدخول'; return; }
+  el.textContent = '⚠ الفرق بين الدخول والخروج + يوم = ' + (diff+1) + ' يوم';
+}
+document.addEventListener('input', e=>{ if(e.target && (e.target.id==='p_entry' || e.target.id==='p_exit')) updateStayHint(); });
+document.addEventListener('change', e=>{ if(e.target && (e.target.id==='p_entry' || e.target.id==='p_exit')) updateStayHint(); });
 function confirmNewPatient(){
   if(_formDirty && (Vv('p_name').trim() || Vv('p_ticket').trim())){
     if(!confirm('⚠️ يوجد بيانات غير محفوظة، هل تريد إلغاءها والبدء بمريض جديد؟')) return;
@@ -2572,7 +2587,7 @@ function loadDefaultBillItems(stype){
 
 function clearForm(){
   editId=null;  _formDirty=false;
-  ['p_name','p_ticket','p_letter','p_entry','p_exit'].forEach(id=>$(id).value='');
+  ['p_name','p_ticket','p_letter','p_entry','p_exit'].forEach(id=>$(id).value=''); updateStayHint();
   $('ticket-msg').style.display='none';
   $('p_notes').value=''; $('p_optype').value='';
   $('p_dept').value=''; $('p_stype').value='';
