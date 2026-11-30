@@ -3507,10 +3507,25 @@ async function printInsuranceStatement(){
 
   const ym = pt=>{ const r=_exitYM(pt); return r && r[0]===yy && r[1]===mm; };
   const ins = monthDocs.filter(pt=> pt.stype==='تأمين صحي' && ym(pt));
-  if(!ins.length){ alert('لا توجد حالات تأمين صحي في هذا الشهر'); return; }
+
+  // الفحوصات المحفوظة لنفس الشهر (تُعامل كقسم إضافي في البيان)
+  let chkRows = [];
+  try{
+    setStatus('wait');
+    const csnap = await db.collection('checkups').where('year','==',yy).where('month','==',mm).get();
+    chkRows = csnap.docs.map(d=>d.data());
+    setStatus('ok');
+  }catch(err){
+    console.error('جلب الفحوصات:', err);
+    setStatus('err');
+    alert('⚠️ تعذّر جلب الفحوصات من قاعدة البيانات، لذلك لم يُطبع البيان حتى لا تنقص أرقامه. أعد المحاولة.');
+    return;
+  }
+  if(!ins.length && !chkRows.length){ alert('لا توجد حالات تأمين صحي أو فحوصات في هذا الشهر'); return; }
 
   const CATS = ['منتفعين','طلبة','أطفال'];
-  const noCat = ins.filter(pt=>!CATS.includes(pt.taminType)).length;
+  const noCat = ins.filter(pt=>!CATS.includes(pt.taminType)).length
+              + chkRows.filter(r=>!CATS.includes(r.taminType)).length;
 
   // إجمالي المطالبة لمجموعة مرضى — نفس معادلة فاتورة المطالبة بالضبط
   const claimOf = list=>{
@@ -3536,6 +3551,19 @@ async function printInsuranceStatement(){
     return `<tr><td>${i+1}</td><td class="dn">${d}</td>${cells}</tr>`;
   }).join('');
 
+  // صف «الفحوصات»: عدد الحالات = عدد الأشخاص المختلفين (الاسم + رقم الخطاب)، والإجمالي = مجموع إجماليات الفحوصات
+  let chkRowHtml = '';
+  if(chkRows.length){
+    const cells = CATS.map(c=>{
+      const g = chkRows.filter(r=>r.taminType===c);
+      const people = new Set(g.map(r=>(r.name||'')+'|'+(r.letter||''))).size;
+      const v = g.reduce((a,r)=>a+(r.total||0),0);
+      sums[c].n += people; sums[c].v += v;
+      return g.length ? `<td>${people}</td><td>${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
+    }).join('');
+    chkRowHtml = `<tr><td>${deptOrder.length+1}</td><td class="dn">الفحوصات</td>${cells}</tr>`;
+  }
+
   const totCells = CATS.map(c=>`<td>${sums[c].n}</td><td>${fmt(sums[c].v)}</td>`).join('');
   const grandN = CATS.reduce((a,c)=>a+sums[c].n,0);
   const grandV = CATS.reduce((a,c)=>a+sums[c].v,0);
@@ -3557,7 +3585,7 @@ async function printInsuranceStatement(){
       <tr><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th></tr>
     </thead>
     <tbody>
-      ${bodyRows}
+      ${bodyRows}${chkRowHtml}
       <tr class="st-tot"><td colspan="2">الإجمالي</td>${totCells}</tr>
       <tr class="st-grand"><td colspan="2">إجمالي كل الفئات</td><td colspan="2">${grandN} حالة</td><td colspan="4">${fmt(grandV)} ج.م</td></tr>
     </tbody>
