@@ -3234,7 +3234,7 @@ async function printCostSummary(){
   const taminVal = Vv('pc-tamin');
   if(stypeVal==='__chk'){
     const sectionVal = Vv('pc-section');
-    if(!sectionVal){ alert('⚠️ اختر البند (الاشعة / العلاج الطبيعي / رسم العصب / الايكو / الجلدية) لطباعة الفحوصات'); return; }
+    if(!sectionVal){ alert('⚠️ اختر البند (الاشعة / العلاج الطبيعي / رسم العصب / رسم مخ / الايكو / الجلدية) لطباعة الفحوصات'); return; }
     await printCheckupsList(monthVal, taminVal, sectionVal); return;
   }
   if(stypeVal==='تأمين صحي' && !taminVal){
@@ -3491,7 +3491,7 @@ window.addEventListener('beforeprint',fitCostTable);
 const CHK_MONTHS=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 function chkLabel(m,y){ return (CHK_MONTHS[(m||1)-1]||'')+(y?(' '+y):''); }
 const CHK_CATS=['أشعة','تحاليل','أجهزة','خدمات أخري'];
-const CHK_SECTIONS=['الاشعة','العلاج الطبيعي','رسم العصب','الايكو','الجلدية'];   // البند (إجباري)
+const CHK_SECTIONS=['الاشعة','العلاج الطبيعي','رسم العصب','رسم مخ','الايكو','الجلدية'];   // البند (إجباري)
 let chkPending=[], chkSaved=[];
 function _chkEsc(s){ return String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
 function _chkFind(name){
@@ -3531,7 +3531,7 @@ function chkAddRow(){
   if(!name){ alert('⚠️ اكتب الاسم'); return; }
   if(!year||!month){ alert('⚠️ اختر الشهر والسنة'); return; }
   if(!tamin){ alert('⚠️ اختر فئة التأمين'); return; }
-  if(!section){ alert('⚠️ اختر البند (الاشعة / العلاج الطبيعي / رسم العصب / الايكو / الجلدية)'); return; }
+  if(!section){ alert('⚠️ اختر البند (الاشعة / العلاج الطبيعي / رسم العصب / رسم مخ / الايكو / الجلدية)'); return; }
   if(!f){ alert('⚠️ اختر نوع الفحص من القائمة (أشعة / تحاليل / أجهزة / خدمات أخرى)'); return; }
   if(!(qty>=1)){ alert('⚠️ الكمية عدد صحيح لا يقل عن 1'); return; }
   chkPending.push({name,letter,taminType:tamin,section,item:f.name,cat:f.cat,price:f.price,qty,total:parseFloat((f.price*qty).toFixed(4)),month,year});
@@ -4819,7 +4819,7 @@ window.onload = init;
     </div>
     <div style="margin-bottom:10px">
       <label class="lbl">البند <span style="color:#c0392b">*</span></label>
-      <select id="chk-section" class="inp"><option value="">— اختر البند —</option><option>الاشعة</option><option>العلاج الطبيعي</option><option>رسم العصب</option><option>الايكو</option><option>الجلدية</option></select>
+      <select id="chk-section" class="inp"><option value="">— اختر البند —</option><option>الاشعة</option><option>العلاج الطبيعي</option><option>رسم العصب</option><option>رسم مخ</option><option>الايكو</option><option>الجلدية</option></select>
     </div>
     <div style="margin-bottom:10px">
       <label class="lbl">نوع الفحص <span style="color:#c0392b">*</span> <span style="font-weight:400;color:var(--tm)">(من قوائم الأشعة والتحاليل والأجهزة وخدمات أخرى)</span></label>
@@ -4880,7 +4880,7 @@ window.onload = init;
       </div>
       <div id="pc-section-wrap" style="display:none">
         <label class="lbl" style="color:#c0392b;font-weight:900">البند <span>*</span></label>
-        <select id="pc-section" class="inp" style="border-color:#c0392b"><option value="">— اختر البند —</option><option>الاشعة</option><option>العلاج الطبيعي</option><option>رسم العصب</option><option>الايكو</option><option>الجلدية</option></select>
+        <select id="pc-section" class="inp" style="border-color:#c0392b"><option value="">— اختر البند —</option><option>الاشعة</option><option>العلاج الطبيعي</option><option>رسم العصب</option><option>رسم مخ</option><option>الايكو</option><option>الجلدية</option></select>
       </div>
       <div id="pc-tamin-wrap" style="display:none">
         <label class="lbl" style="color:#1565c0;font-weight:900">🏥 فئة التأمين</label>
