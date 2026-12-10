@@ -1098,6 +1098,7 @@ const OP_FEES = {...FEES_TAMIN, ...FEES_OBS};
 /* ===== عند تغيير القسم ===== */
 function onDeptChange(){
   updateDecisionsCardVisibility();
+  setTimeout(()=>{ if(typeof updateStayHint==='function') updateStayHint(); },0);
   const dept = Vv('p_dept');
   const tag   = getDeptTag(dept);
   const isObs = tag === 'obs';
@@ -2475,12 +2476,23 @@ function markFormDirty(){ _formDirty = true; }
 function updateStayHint(){
   const el = document.getElementById('stay_hint'); if(!el) return;
   const a = Vv('p_entry'), b = Vv('p_exit');
-  if(!a || !b){ el.style.display='none'; return; }
-  const pa = a.split('-').map(Number), pb = b.split('-').map(Number);
-  const diff = Math.round((Date.UTC(pb[0],pb[1]-1,pb[2]) - Date.UTC(pa[0],pa[1]-1,pa[2])) / 86400000);
+  const lines = [];
+  if(a && b){
+    const pa = a.split('-').map(Number), pb = b.split('-').map(Number);
+    const diff = Math.round((Date.UTC(pb[0],pb[1]-1,pb[2]) - Date.UTC(pa[0],pa[1]-1,pa[2])) / 86400000);
+    lines.push(diff < 0 ? '⚠ تاريخ الخروج قبل تاريخ الدخول' : '⚠ الفرق بين الدخول والخروج + يوم = ' + (diff+1) + ' يوم');
+  }
+  // قسم العظام: اليوم الموافق لتاريخ الدخول + المجموعة الخاصة بهذا اليوم (بنفس اللون الأحمر، أسفل الفرق)
+  if(a && getDeptTag(Vv('p_dept'))==='bone'){
+    const pa = a.split('-').map(Number);
+    const dow = new Date(Date.UTC(pa[0],pa[1]-1,pa[2])).getUTCDay(); // 0=الأحد ... 6=السبت
+    const DAY_NAMES  = ['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+    const DAY_GROUPS = ['م1ب','م2أ','م2ب','م3أ','م3ب','م1أ','م1أ'];
+    lines.push('⚠ يوم الدخول: ' + DAY_NAMES[dow] + ' — المجموعة: ' + DAY_GROUPS[dow]);
+  }
+  if(!lines.length){ el.style.display='none'; return; }
   el.style.display = '';
-  if(diff < 0){ el.textContent = '⚠ تاريخ الخروج قبل تاريخ الدخول'; return; }
-  el.textContent = '⚠ الفرق بين الدخول والخروج + يوم = ' + (diff+1) + ' يوم';
+  el.innerHTML = lines.join('<br>');
 }
 document.addEventListener('input', e=>{ if(e.target && (e.target.id==='p_entry' || e.target.id==='p_exit')) updateStayHint(); });
 document.addEventListener('change', e=>{ if(e.target && (e.target.id==='p_entry' || e.target.id==='p_exit')) updateStayHint(); });
@@ -3325,7 +3337,7 @@ async function printCostSummary(){
 
   // === إخفاء عمودي رقم التذكرة والملاحظات دائماً، ونوع الخدمة/فئة التأمين لأنها مذكورة في العنوان،
   //     والقسم الطبي فقط إذا كان قسم واحد محدد (لأنه هيبقى مذكور في العنوان)، وأي عمود كل قيمه فارغة/صفر ===
-  const hiddenCols = new Set([0, 3, 4, 29, 30, 31]); // رقم التذكرة، نوع الخدمة، فئة التأمين، ملاحظات، الطباعة
+  const hiddenCols = new Set([0, 3, 4, 5, 29, 30, 31]); // رقم التذكرة، نوع الخدمة، فئة التأمين، المجموعة، ملاحظات، الطباعة
   if(deptVals.length===1) hiddenCols.add(2); // القسم الطبي يُخفى فقط عند اختيار قسم واحد بالتحديد
   hdr.forEach((_,i)=>{
     if(hiddenCols.has(i)) return;
@@ -3556,27 +3568,39 @@ async function printInsuranceStatement(){
   const deptOrder = depts.filter(d=>present.has(d)).concat([...present].filter(d=>!depts.includes(d)));
 
   const sums = {}; CATS.forEach(c=>sums[c]={n:0,v:0});
+  // خلايا الإجمالي (عدد الحالات + إجمالي المطالبة) لكل صف عبر الفئات الثلاث
+  const totalCells = (n,v)=> n ? `<td style="font-weight:900">${n}</td><td style="font-weight:900">${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
   const bodyRows = deptOrder.map((d,i)=>{
+    let rn=0, rv=0;
     const cells = CATS.map(c=>{
       const g = ins.filter(pt=>(pt.dept||'—')===d && pt.taminType===c);
       const v = claimOf(g);
       sums[c].n += g.length; sums[c].v += v;
+      rn += g.length; rv += v;
       return g.length ? `<td>${g.length}</td><td>${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
     }).join('');
-    return `<tr><td>${i+1}</td><td class="dn">${d}</td>${cells}</tr>`;
+    return `<tr><td>${i+1}</td><td class="dn">${d}</td>${cells}${totalCells(rn,rv)}</tr>`;
   }).join('');
 
-  // صف «الفحوصات»: عدد الحالات = عدد الأشخاص المختلفين (الاسم + رقم الخطاب)، والإجمالي = مجموع إجماليات الفحوصات
+  // الفحوصات: صف مستقل لكل بند (الاشعة / العلاج الطبيعي / رسم العصب ...)
+  // عدد الحالات = عدد الأشخاص المختلفين (الاسم + رقم الخطاب) داخل البند، والإجمالي = مجموع إجماليات الفحوصات
   let chkRowHtml = '';
   if(chkRows.length){
-    const cells = CATS.map(c=>{
-      const g = chkRows.filter(r=>r.taminType===c);
-      const people = new Set(g.map(r=>(r.name||'')+'|'+(r.letter||''))).size;
-      const v = g.reduce((a,r)=>a+(r.total||0),0);
-      sums[c].n += people; sums[c].v += v;
-      return g.length ? `<td>${people}</td><td>${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
+    const secName = r => (r.section||'').trim() || 'بدون بند';
+    const present = new Set(chkRows.map(secName));
+    const secOrder = CHK_SECTIONS.filter(x=>present.has(x)).concat([...present].filter(x=>!CHK_SECTIONS.includes(x)));
+    chkRowHtml = secOrder.map((sec,k)=>{
+      let rn=0, rv=0;
+      const cells = CATS.map(c=>{
+        const g = chkRows.filter(r=>secName(r)===sec && r.taminType===c);
+        const people = new Set(g.map(r=>(r.name||'')+'|'+(r.letter||''))).size;
+        const v = g.reduce((a,r)=>a+(r.total||0),0);
+        sums[c].n += people; sums[c].v += v;
+        rn += people; rv += v;
+        return g.length ? `<td>${people}</td><td>${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
+      }).join('');
+      return `<tr><td>${deptOrder.length+k+1}</td><td class="dn">فحوصات — ${sec}</td>${cells}${totalCells(rn,rv)}</tr>`;
     }).join('');
-    chkRowHtml = `<tr><td>${deptOrder.length+1}</td><td class="dn">الفحوصات</td>${cells}</tr>`;
   }
 
   const totCells = CATS.map(c=>`<td>${sums[c].n}</td><td>${fmt(sums[c].v)}</td>`).join('');
@@ -3595,14 +3619,14 @@ async function printInsuranceStatement(){
   </div>
   <table class="st-table">
     <thead>
-      <tr><th rowspan="3" style="width:6%">م</th><th rowspan="3" style="width:22%">اسم القسم</th><th colspan="6">فئة التأمين</th></tr>
+      <tr><th rowspan="3" style="width:6%">م</th><th rowspan="3" style="width:22%">اسم القسم</th><th colspan="6">فئة التأمين</th><th colspan="2" rowspan="2">الإجمالي</th></tr>
       <tr><th colspan="2">منتفعين</th><th colspan="2">طلبة</th><th colspan="2">أطفال</th></tr>
-      <tr><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th></tr>
+      <tr><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>إجمالي الحالات</th><th>إجمالي المطالبة</th></tr>
     </thead>
     <tbody>
       ${bodyRows}${chkRowHtml}
-      <tr class="st-tot"><td colspan="2">الإجمالي</td>${totCells}</tr>
-      <tr class="st-grand"><td colspan="2">إجمالي كل الفئات</td><td colspan="2">${grandN} حالة</td><td colspan="4">${fmt(grandV)} ج.م</td></tr>
+      <tr class="st-tot"><td colspan="2">الإجمالي</td>${totCells}<td>${grandN}</td><td>${fmt(grandV)}</td></tr>
+      <tr class="st-grand"><td colspan="2">إجمالي كل الفئات</td><td colspan="4">${grandN} حالة</td><td colspan="4">${fmt(grandV)} ج.م</td></tr>
     </tbody>
   </table>
   ${noCat?`<div style="font-size:8pt;color:#b00020;margin-top:6px">ملحوظة: يوجد ${noCat} حالة تأمين صحي بدون فئة تأمين محددة، لم تُحتسب في الجدول.</div>`:''}
@@ -3641,8 +3665,8 @@ async function printInsuranceStatement(){
   .tb-print{background:#c8973a;color:#fff}
   .tb-close{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3)}
   .inv-hdr{text-align:center;border-bottom:2px solid #000;padding-bottom:6px;margin-bottom:12px}
-  .st-table{width:100%;border-collapse:collapse;direction:rtl;font-size:9pt}
-  .st-table th,.st-table td{border:1px solid #000;padding:5px 4px;text-align:center;background:#fff;line-height:1.3}
+  .st-table{width:100%;border-collapse:collapse;direction:rtl;font-size:8.5pt}
+  .st-table th,.st-table td{border:1px solid #000;padding:5px 2px;text-align:center;background:#fff;line-height:1.3}
   .st-table th{font-weight:900;background:#f5f5f5}
   .st-table td.dn{text-align:right;font-weight:700;padding-right:8px}
   .st-tot td{font-weight:900;background:#f5f5f5}
