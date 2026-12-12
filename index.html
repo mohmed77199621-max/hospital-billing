@@ -2042,8 +2042,9 @@ function buildInvoice(pt, invoiceNo){
   </div>
   ${decHtml}
   ${notes?`<div style="margin-top:7px;padding:6px 10px;border:1.5px solid #000;font-size:9pt"><span style="font-weight:900">ملاحظات: </span>${notes}</div>`:''}
-  <div class="inv-sigs" style="grid-template-columns:1fr 1fr 1fr">
+  <div class="inv-sigs" style="grid-template-columns:1fr 1fr 1fr 1fr">
     <div class="inv-sig">مدخل البيانات<br><br><span style="font-size:8pt;font-weight:400">الاسم: ${dataEntryName||'.....................'}</span></div>
+    <div class="inv-sig">مراجع<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">المسؤول المالي<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">يعتمد<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
   </div>
@@ -2139,7 +2140,7 @@ async function printCurrentInvoice(pt){
   .inv-totals td{padding:6px 8px;border:1px solid #000;font-size:9.3pt;background:#fff}
   .tl{font-weight:900;background:#fff}
   .inv-grand{background:#fff!important;color:#000!important;font-weight:900!important;font-size:12pt!important;border:2px solid #000!important}
-  .inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:16px;page-break-inside:avoid}
+  .inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;margin-top:16px;page-break-inside:avoid}
   .inv-sig{text-align:center;border-top:1.5px solid #000;padding-top:6px;font-size:8.6pt;font-weight:900;color:#000}
   .print-footer{
     margin-top:12px;
@@ -3426,8 +3427,9 @@ async function printCostSummary(){
       <td class="pc-grand">${fmt(total4)} ج.م</td>
     </tr></tbody>
   </table>
-  <div class="inv-sigs" style="grid-template-columns:1fr 1fr 1fr">
+  <div class="inv-sigs" style="grid-template-columns:1fr 1fr 1fr 1fr">
     <div class="inv-sig">مدخل البيانات<br><br><span style="font-size:8pt;font-weight:400">الاسم: ${dataEntryName||'.....................'}</span></div>
+    <div class="inv-sig">مراجع<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">المسؤول المالي<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">يعتمد<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
   </div>
@@ -3479,7 +3481,7 @@ async function printCostSummary(){
   .pc-summary td{border:1.5px solid #000;padding:8px;text-align:center;font-weight:800;font-size:9.5pt;background:#fff}
   .pc-grand{background:#fff!important;font-size:12pt!important;border:2px solid #000!important}
   /* الإمضاءات — نفس تصميم فاتورة المريض */
-  .inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:16px;page-break-inside:avoid}
+  .inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;margin-top:16px;page-break-inside:avoid}
   .inv-sig{text-align:center;border-top:1.5px solid #000;padding-top:6px;font-size:8.6pt;font-weight:900;color:#000}
 </style>
 </head>
@@ -3632,6 +3634,7 @@ async function printInsuranceStatement(){
   ${noCat?`<div style="font-size:8pt;color:#b00020;margin-top:6px">ملحوظة: يوجد ${noCat} حالة تأمين صحي بدون فئة تأمين محددة، لم تُحتسب في الجدول.</div>`:''}
   <div class="inv-sigs">
     <div class="inv-sig">مدخل البيانات<br><br><span style="font-size:8pt;font-weight:400">الاسم: ${dataEntryName||'.....................'}</span></div>
+    <div class="inv-sig">مراجع<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">المسؤول المالي<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">يعتمد<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
   </div>
@@ -3671,7 +3674,7 @@ async function printInsuranceStatement(){
   .st-table td.dn{text-align:right;font-weight:700;padding-right:8px}
   .st-tot td{font-weight:900;background:#f5f5f5}
   .st-grand td{font-weight:900;background:#eef2f8;font-size:10pt}
-  .inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:22px}
+  .inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;margin-top:22px}
   .inv-sig{text-align:center;border-top:1.5px solid #000;padding-top:6px;font-size:8.6pt;font-weight:900}
 </style>
 </head>
@@ -3809,6 +3812,7 @@ async function printCheckupsList(monthVal, taminVal, sectionVal){
     <thead><tr><th>م</th><th>الاسم</th><th>رقم الخطاب</th><th>فئة التأمين</th><th>نوع الفحص</th><th>الكمية</th><th>سعر الوحدة</th><th>الإجمالي</th></tr></thead>
     <tbody>${body}<tr class="pc-tot-row"><td colspan="7">الإجمالي الكلي</td><td>${fmt(sum)}</td></tr></tbody></table>
     <div class="inv-sigs"><div class="inv-sig">مدخل البيانات<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
+    <div class="inv-sig">مراجع<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">المسؤول المالي<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div>
     <div class="inv-sig">يعتمد<br><br><span style="font-size:8pt;font-weight:400">الاسم: .....................</span></div></div>
     <div style="text-align:center;font-size:8pt;color:#555;margin-top:10px;border-top:1px solid #999;padding-top:5px">مستشفى سوهاج العام — تاريخ الطباعة: ${new Date().toLocaleDateString('ar-EG')}</div>`;
@@ -3824,7 +3828,7 @@ html,body{background:#fff;font-family:'Noto Kufi Arabic',sans-serif}body{padding
 .pc-table{width:100%;table-layout:fixed;border-collapse:collapse;font-size:8.5pt}
 .pc-table th,.pc-table td{border:1px solid #000;padding:4px 3px;text-align:center;overflow-wrap:break-word;line-height:1.25}.pc-table th{font-weight:900;background:#f5f5f5}
 .pc-tot-row td{font-weight:900;background:#eef2f8}.pc-table tr{page-break-inside:avoid}
-.inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;margin-top:18px;page-break-inside:avoid}
+.inv-sigs{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;margin-top:18px;page-break-inside:avoid}
 .inv-sig{text-align:center;border-top:1.5px solid #000;padding-top:6px;font-size:8.6pt;font-weight:900}
 @media print{#print-toolbar{display:none!important}body{padding:0}}</style></head><body>
 <div id="print-toolbar"><button class="tb-btn tb-print" onclick="window.print()">🖨 طباعة</button><button class="tb-btn tb-close" onclick="window.close()">✕ إغلاق</button></div>
