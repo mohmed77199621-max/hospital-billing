@@ -410,6 +410,7 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <button class="btn btn-a btn-sm" onclick="openPendingPharmModal()">🆕 مرضى من الصيدلية (<span id="pending-pharm-count">0</span>)</button>
         <span id="pt-count" class="badge bp">جاري التحميل...</span>
+        <select id="pt-year" class="inp" style="width:auto;font-size:.78rem" title="سنة التسجيل" onchange="onPtSearchInput()"></select>
         <input type="text" id="pt-search" class="inp" style="width:250px;font-size:.78rem" placeholder="بحث باسم أو رقم تذكرة (في قاعدة البيانات)..." oninput="onPtSearchInput()" onkeydown="if(event.key==='Enter'){ptSearchNow()}">
         <button class="btn btn-o btn-sm" onclick="loadPatients(true)" title="تحديث القائمة">🔄 تحديث</button>
       </div>
@@ -474,6 +475,7 @@ input[type=number]::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
       <div class="sec-title" style="margin-bottom:0" id="pharm-section-title">المرضى المنتظرون — صرف الأدوية والمستلزمات</div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <span id="pharm-pt-count" class="badge bp">0 مريض</span>
+        <select id="pharm-year" class="inp" style="width:auto;font-size:.78rem" title="سنة التسجيل" onchange="onPharmSearchInput()"></select>
         <input type="text" id="pharm-search" class="inp" style="width:250px;font-size:.78rem" placeholder="بحث في قاعدة البيانات باسم أو رقم تذكرة..." oninput="onPharmSearchInput()" onkeydown="if(event.key==='Enter'){pharmSearchNow()}">
         <button class="btn btn-o btn-sm" onclick="loadPharmPatients()">🔄 تحديث</button>
         <button class="btn btn-g btn-sm" onclick="openNewPharmPatientModal()">+ مريض جديد</button>
@@ -739,6 +741,31 @@ let billItems = [], patients = [], editId = null, selItem = null;
 let _bloodSetOff = false;   // true = المستخدم حذف «جهاز نقل دم» عمداً فلا يُضاف تلقائياً مرة أخرى
 let _ptSearchTimer=null, _searchActive=false, _searchIds=null, _searchAddedIds=[], _searchSeq=0;
 const SEARCH_LIMIT=25;
+/* ===== فلتر سنة التسجيل في البحث (الافتراضي = السنة الحالية حسب تاريخ الجهاز) ===== */
+const SEARCH_YEAR_FROM=2024;
+function _ptRegYear(p){
+  const t=p && (p.seqAt||p.savedAt);
+  let ms=0;
+  if(t){ ms = t.toMillis ? t.toMillis() : (t instanceof Date ? t.getTime() : 0); }
+  if(ms) return new Date(ms).getFullYear();
+  const m=/(20\d\d)/.exec(_toEnDigits(String((p&&p.entry)||'')));   // بديل: سنة تاريخ الدخول
+  return m ? +m[1] : 0;
+}
+function _yearOk(p,year){ if(!year) return true; const y=_ptRegYear(p); return !y || String(y)===String(year); }
+function initSearchYearSelects(){
+  const cur=new Date().getFullYear();
+  ['pt-year','pharm-year'].forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    const keep=el.value;
+    let h='';
+    for(let y=cur;y>=Math.min(SEARCH_YEAR_FROM,cur);y--) h+=`<option value="${y}">${y}</option>`;
+    h+='<option value="">كل السنوات</option>';
+    el.innerHTML=h;
+    el.value = (keep!==''&&keep!=null&&[...el.options].some(o=>o.value===keep)) ? keep : String(cur);
+  });
+}
+document.addEventListener('DOMContentLoaded', initSearchYearSelects);
+if(document.readyState!=='loading') initSearchYearSelects();
 let lastDoc = null, allLoaded = false, loadingMore = false;
 const PAGE_SIZE = 150;   // كان 2000 — كل مريض يتحمّل = قراءة واحدة من حصة Firebase اليومية
 
@@ -2627,10 +2654,11 @@ function _normAr(t){
 /* بحث فوري في المرضى المحمّلين على الجهاز: الاسم (أي جزء منه) أو رقم التذكرة */
 function _localMatchIds(q){
   const nq=_normAr(q), ids=new Set();
+  const yr=(document.getElementById('pt-year')||{}).value||'';
   if(!nq) return ids;
   const words=nq.split(' ');
   patients.forEach(p=>{
-    if(!_ptVisible(p)) return;
+    if(!_ptVisible(p) || !_yearOk(p,yr)) return;
     const n=_normAr(p.name), t=_toEnDigits(String(p.ticket||''));
     if(t.includes(nq) || words.every(w=>n.includes(w))) ids.add(p.firestoreId);
   });
@@ -2675,12 +2703,13 @@ function ptSearchNow(){
 }
 /* بحث مباشر في قاعدة البيانات (رقم التذكرة يبدأ بما كُتب + الاسم يبدأ بما كُتب مع قبول أ/إ/ا في أول حرف)
    كل استعلام يعمل بالتوازي، وبتُرسل النتائج جزئياً أول بأول (onPartial) لتظهر بسرعة بدل انتظار آخر استعلام */
-async function _dbSearchDocs(q, onPartial){
+async function _dbSearchDocs(q, onPartial, year){
   const col=db.collection('patients');
   const docs=new Map(); let capped=false;
-  const run=(f,v)=>col.where(f,'>=',v).where(f,'<=',v+'\uf8ff').limit(SEARCH_LIMIT).get().then(sn=>{
-    if(sn.docs.length>=SEARCH_LIMIT) capped=true;
-    sn.docs.forEach(d=>docs.set(d.id,d));
+  const lim = year ? SEARCH_LIMIT*3 : SEARCH_LIMIT;   // مع فلتر السنة نجلب أكثر لأن الفلترة تتم بعد الجلب
+  const run=(f,v)=>col.where(f,'>=',v).where(f,'<=',v+'\uf8ff').limit(lim).get().then(sn=>{
+    if(sn.docs.length>=lim) capped=true;
+    sn.docs.forEach(d=>{ if(_yearOk(d.data(),year)) docs.set(d.id,d); });
     if(onPartial) onPartial(docs);
   });
   const jobs=[ run('ticket',q) ];
@@ -2710,10 +2739,11 @@ async function runPtSearch(q){
     _searchIds=ids;
   };
   try{
+    const _yr=Vv('pt-year');
     const r=await _dbSearchDocs(q,(docs)=>{
       if(seq!==_searchSeq || !docs.size) return;   // نعرض أول ما يوصل أي نتيجة
       apply(docs); renderPatients();
-    });
+    },_yr);
     if(seq!==_searchSeq) return;   // المستخدم غيّر البحث قبل ما نخلص
     apply(r.docs); renderPatients();
     const sec=((performance.now()-t0)/1000).toFixed(1);
@@ -2721,7 +2751,7 @@ async function runPtSearch(q){
     if(r.capped){
       const note=document.createElement('div');
       note.style.cssText='text-align:center;padding:8px;color:#b9770e;font-size:.74rem';
-      note.textContent='⚠️ ظهر أول '+SEARCH_LIMIT+' نتيجة — اكتب أكثر من الاسم أو رقم التذكرة لتضييق البحث';
+      note.textContent='⚠️ النتائج مقيّدة بعدد محدود — اكتب أكثر من الاسم أو رقم التذكرة لتضييق البحث';
       el.appendChild(note);
     }
   }catch(e){
@@ -4623,10 +4653,11 @@ async function runPharmSearch(q){
     _phSearchIds=ids;
   };
   try{
+    const _yr=Vv('pharm-year');
     const r=await _dbSearchDocs(q,(docs)=>{
       if(seq!==_phSearchSeq || !docs.size) return;
       apply(docs); renderPharmPatients();
-    });
+    },_yr);
     if(seq!==_phSearchSeq) return;
     apply(r.docs); renderPharmPatients();
     const sec=((performance.now()-t0)/1000).toFixed(1);
@@ -4634,7 +4665,7 @@ async function runPharmSearch(q){
     if(r.capped){
       const note=document.createElement('div');
       note.style.cssText='text-align:center;padding:8px;color:#b9770e;font-size:.74rem';
-      note.textContent='⚠️ ظهر أول '+SEARCH_LIMIT+' نتيجة — اكتب أكثر من الاسم أو رقم التذكرة لتضييق البحث';
+      note.textContent='⚠️ النتائج مقيّدة بعدد محدود — اكتب أكثر من الاسم أو رقم التذكرة لتضييق البحث';
       el.appendChild(note);
     }
   }catch(e){
