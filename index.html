@@ -3547,7 +3547,22 @@ window.addEventListener('beforeprint',fitCostTable);
 }
 
 /* ========== بيان التأمين الصحي الإجمالي (قسم × فئة تأمين) ========== */
-async function printInsuranceStatement(){
+function chooseInsuranceCategory(){
+  if(!Vv('pc-month')){ alert('⚠️ يرجى اختيار الشهر'); return; }
+  const box=document.createElement('div');
+  box.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px';
+  box.innerHTML='<div style="background:#fff;color:#000;border-radius:12px;padding:20px;width:100%;max-width:300px;display:flex;flex-direction:column;gap:10px;text-align:center"><b>اختر فئة التأمين</b>'
+    +['أطفال','طلبة','منتفعين','الكل'].map(c=>`<button type="button" class="btn btn-p" data-c="${c}" style="justify-content:center">${c}</button>`).join('')
+    +'<button type="button" class="btn btn-o" style="justify-content:center">إلغاء</button></div>';
+  box.onclick=e=>{
+    const b=e.target.closest('button');
+    if(!b && e.target!==box) return;
+    box.remove();
+    if(b && b.dataset.c) printInsuranceStatement(b.dataset.c);
+  };
+  document.body.appendChild(box);
+}
+async function printInsuranceStatement(choice='الكل'){
   const monthVal = Vv('pc-month');
   if(!monthVal){ alert('⚠️ يرجى اختيار الشهر'); return; }
   const [yy,mm] = monthVal.split('-').map(Number);
@@ -3582,9 +3597,14 @@ async function printInsuranceStatement(){
   }
   if(!ins.length && !chkRows.length){ alert('لا توجد حالات تأمين صحي أو فحوصات في هذا الشهر'); return; }
 
-  const CATS = ['منتفعين','طلبة','أطفال'];
-  const noCat = ins.filter(pt=>!CATS.includes(pt.taminType)).length
-              + chkRows.filter(r=>!CATS.includes(r.taminType)).length;
+  const ALL_CATS = ['منتفعين','طلبة','أطفال'];
+  const one = choice!=='الكل';
+  const CATS = one ? [choice] : ALL_CATS;
+  const noCat = one ? 0 : ins.filter(pt=>!ALL_CATS.includes(pt.taminType)).length
+              + chkRows.filter(r=>!ALL_CATS.includes(r.taminType)).length;
+  const insSel = one ? ins.filter(pt=>pt.taminType===choice) : ins;
+  if(one) chkRows = chkRows.filter(r=>r.taminType===choice);
+  if(one && !insSel.length && !chkRows.length){ alert(`لا توجد حالات (${choice}) في هذا الشهر`); return; }
 
   // إجمالي المطالبة لمجموعة مرضى — نفس معادلة فاتورة المطالبة بالضبط
   const claimOf = list=>{
@@ -3596,7 +3616,7 @@ async function printInsuranceStatement(){
   };
 
   // الأقسام: بترتيب قائمة الأقسام المعتمدة، ثم أي قسم آخر ظهر في البيانات
-  const present = new Set(ins.map(pt=>pt.dept||'—'));
+  const present = new Set(insSel.map(pt=>pt.dept||'—'));
   const deptOrder = depts.filter(d=>present.has(d)).concat([...present].filter(d=>!depts.includes(d)));
 
   const sums = {}; CATS.forEach(c=>sums[c]={n:0,v:0});
@@ -3611,7 +3631,7 @@ async function printInsuranceStatement(){
       rn += g.length; rv += v;
       return g.length ? `<td>${g.length}</td><td>${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
     }).join('');
-    return `<tr><td>${i+1}</td><td class="dn">${d}</td>${cells}${totalCells(rn,rv)}</tr>`;
+    return `<tr><td>${i+1}</td><td class="dn">${d}</td>${cells}${one?'':totalCells(rn,rv)}</tr>`;
   }).join('');
 
   // الفحوصات: صف مستقل لكل بند (الاشعة / العلاج الطبيعي / رسم العصب ...)
@@ -3631,7 +3651,7 @@ async function printInsuranceStatement(){
         rn += people; rv += v;
         return g.length ? `<td>${people}</td><td>${fmt(v)}</td>` : `<td>—</td><td>—</td>`;
       }).join('');
-      return `<tr><td>${deptOrder.length+k+1}</td><td class="dn">فحوصات — ${sec}</td>${cells}${totalCells(rn,rv)}</tr>`;
+      return `<tr><td>${deptOrder.length+k+1}</td><td class="dn">فحوصات — ${sec}</td>${cells}${one?'':totalCells(rn,rv)}</tr>`;
     }).join('');
   }
 
@@ -3647,18 +3667,18 @@ async function printInsuranceStatement(){
   <div class="inv-hdr">
     <div style="font-size:9pt;font-weight:900">جمهورية مصر العربية — وزارة الصحة والسكان</div>
     <div style="font-size:13pt;font-weight:900;margin:2px 0">مستشفى سوهاج العام</div>
-    <div style="font-size:11pt;font-weight:900">بيان بالتأمين الصحي عن شهر ${monthLabel}</div>
+    <div style="font-size:11pt;font-weight:900">بيان بالتأمين الصحي ${one?`(${choice}) `:''}عن شهر ${monthLabel}</div>
   </div>
   <table class="st-table">
     <thead>
-      <tr><th rowspan="3" style="width:6%">م</th><th rowspan="3" style="width:22%">اسم القسم</th><th colspan="6">فئة التأمين</th><th colspan="2" rowspan="2">الإجمالي</th></tr>
-      <tr><th colspan="2">منتفعين</th><th colspan="2">طلبة</th><th colspan="2">أطفال</th></tr>
-      <tr><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>عدد الحالات</th><th>إجمالي المطالبة</th><th>إجمالي الحالات</th><th>إجمالي المطالبة</th></tr>
+      <tr><th rowspan="3" style="width:6%">م</th><th rowspan="3" style="width:22%">اسم القسم</th><th colspan="${CATS.length*2}">فئة التأمين</th>${one?'':'<th colspan="2" rowspan="2">الإجمالي</th>'}</tr>
+      <tr>${CATS.map(c=>`<th colspan="2">${c}</th>`).join('')}</tr>
+      <tr>${CATS.map(()=>'<th>عدد الحالات</th><th>إجمالي المطالبة</th>').join('')}${one?'':'<th>إجمالي الحالات</th><th>إجمالي المطالبة</th>'}</tr>
     </thead>
     <tbody>
       ${bodyRows}${chkRowHtml}
-      <tr class="st-tot"><td colspan="2">الإجمالي</td>${totCells}<td>${grandN}</td><td>${fmt(grandV)}</td></tr>
-      <tr class="st-grand"><td colspan="2">إجمالي كل الفئات</td><td colspan="4">${grandN} حالة</td><td colspan="4">${fmt(grandV)} ج.م</td></tr>
+      <tr class="st-tot"><td colspan="2">الإجمالي</td>${totCells}${one?'':`<td>${grandN}</td><td>${fmt(grandV)}</td>`}</tr>
+      <tr class="st-grand"><td colspan="2">${one?`إجمالي ${choice}`:'إجمالي كل الفئات'}</td><td colspan="${one?1:4}">${grandN} حالة</td><td colspan="${one?1:4}">${fmt(grandV)} ج.م</td></tr>
     </tbody>
   </table>
   ${noCat?`<div style="font-size:8pt;color:#b00020;margin-top:6px">ملحوظة: يوجد ${noCat} حالة تأمين صحي بدون فئة تأمين محددة، لم تُحتسب في الجدول.</div>`:''}
@@ -5126,11 +5146,11 @@ window.onload = init;
       </div>
     </div>
     <div style="font-size:.78rem;color:var(--tm);margin-bottom:16px;background:#f0f4ff;padding:8px 12px;border-radius:8px">
-      💡 اختر الشهر إلزامياً. اترك كل الأقسام غير محددة ليشمل التقرير كل الأقسام، أو اختر قسماً واحداً أو أكثر. عند اختيار أكثر من قسم يظهر عمود "القسم" أمام كل مريض.<br>📊 زر «بيان التأمين الصحي» يطبع بياناً إجمالياً لكل الأقسام وفئات التأمين (منتفعين / طلبة / أطفال) للشهر المختار، ولا يتأثر باختيار القسم أو النوع.
+      💡 اختر الشهر إلزامياً. اترك كل الأقسام غير محددة ليشمل التقرير كل الأقسام، أو اختر قسماً واحداً أو أكثر. عند اختيار أكثر من قسم يظهر عمود "القسم" أمام كل مريض.<br>📊 زر «بيان التأمين الصحي» يطبع بياناً إجمالياً لكل الأقسام للشهر المختار، بعد اختيار الفئة (أطفال / طلبة / منتفعين / الكل)، ولا يتأثر باختيار القسم أو النوع.
     </div>
     <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap">
       <button onclick="closePrintCostModal()" class="btn btn-o">إلغاء</button>
-      <button onclick="printInsuranceStatement()" class="btn btn-a" title="بيان إجمالي بالتأمين الصحي لكل قسم وفئة (للشهر المختار)">📊 بيان التأمين الصحي</button>
+      <button onclick="chooseInsuranceCategory()" class="btn btn-a" title="بيان إجمالي بالتأمين الصحي لكل قسم وفئة (للشهر المختار)">📊 بيان التأمين الصحي</button>
       <button onclick="printCostSummary()" class="btn btn-p">🖨 معاينة وطباعة</button>
     </div>
   </div>
